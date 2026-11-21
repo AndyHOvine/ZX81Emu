@@ -116,3 +116,25 @@ function chunk(type, data) {
   const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
   return Buffer.concat([len, td, c]);
 }
+
+// the 8 lines of a character cell in the picture (col 0-31, row 0-23) as bytes, a bit set for
+// each pixel that isn't the paper colour
+export function cellBits(m, col, row, paper = 0xffffff) {
+  const out = [];
+  for (let l = 0; l < 8; l++) {
+    let v = 0;
+    for (let x = 0; x < 8; x++) if (displayPixel(m, col * 8 + x, row * 8 + l) !== paper) v |= 0x80 >> x;
+    out.push(v);
+  }
+  return out;
+}
+
+// the ROM's pattern for a character code (inverse with bit 7)
+export function glyph(code) {
+  const out = [];
+  for (let l = 0; l < 8; l++) out.push(ROM[0x1e00 + (code & 0x3f) * 8 + l] ^ (code & 0x80 ? 0xff : 0));
+  return out;
+}
+
+export const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+export const hex = (a) => a.map((v) => v.toString(16).padStart(2, '0')).join(' ');

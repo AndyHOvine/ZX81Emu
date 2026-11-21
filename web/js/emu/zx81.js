@@ -80,11 +80,11 @@ const ROM_SLOW_DISP = 0x04cf;
 const READY_FRAMES = 500;
 
 // The machine as the ROM's LOAD "" (typed at the K cursor) leaves it when the last byte is in
-// and it goes back to BASIC through SLOW_FAST: the stack below RAMTOP (the error return, the
-// editor's and the statement loop's returns, as the ROM had them when LOAD was called) and the
-// system variables below $4009, which a .p doesn't hold. Measured from the ROM itself: see
-// tools/test/load.mjs, which checks injectP against the ROM's own LOAD.
-const LOAD_STACK = [0x0676, 0x0cf4]; // from the top down, below the error return (ERR_SP)
+// and it goes back to BASIC through SLOW_FAST: the stack holds just the error return at
+// ERR_SP (RAMTOP - 4), which is NEXT_LINE's return from LINE_RUN, so the command line ends and
+// the program runs from NXTLIN; and the system variables below $4009, which a .p doesn't hold.
+// Measured from the ROM itself: tools/test/load.mjs checks injectP against the ROM's own LOAD.
+const LOAD_RETURN = 0x0676; // NEXT_LINE, after CALL LINE_RUN
 const LOAD_FLAGS = 0x80; // FLAGS as the statement running LOAD has them
 
 // the Z80 with the ZX81's ULA round it: the display's fetches, the NMI, the INT from R
@@ -558,17 +558,20 @@ export class Zx81 {
     // the ROM's start-up: the error return at RAMTOP - 4 (ERR_SP), the stack below it
     const errSp = (ramtop - 4) & 0xffff;
     this.poke16(SYS.ERR_SP, errSp);
-    let sp = errSp;
-    for (const ret of LOAD_STACK) { sp -= 2; this.poke16(sp, ret); }
+    this.poke16(errSp, LOAD_RETURN);
     this.poke(SYS.ERR_NR, 0xff);
+    this.poke(SYS.MODE, 0);
     this.poke(SYS.FLAGS, LOAD_FLAGS);
     this.poke16(SYS.PPC, 0xfffe);
     const end = this.putP(bytes);
-    cpu.sp = sp;
+    cpu.sp = errSp;
     cpu.hl = end;
     cpu.de = 0xffff;
     cpu.b = 0;
     cpu.c = this.peek(end - 1);
+    // BC' as the calculator leaves it, working out LOAD's "" (the other registers BASIC sets)
+    cpu.b_ = 0x81;
+    cpu.c_ = 0x02;
     cpu.ix = 0x0281;
     cpu.iy = 0x4000;
     cpu.i = 0x1e;
@@ -576,8 +579,8 @@ export class Zx81 {
     cpu.iff1 = cpu.iff2 = 0;
     cpu.halted = 0;
     // as SET_FAST left it when LOAD began: no display, the NMI generator off
-    this.poke(SYS.CDFLAG, this.peek(SYS.CDFLAG) & 0x7f);
     this.nmiGen = 0;
+    this.nmiPending = 0;
     cpu.pc = ROM_SLOW_FAST;
     this.ready = true;
     this.readyHandlers = [];
