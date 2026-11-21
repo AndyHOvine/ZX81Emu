@@ -2,9 +2,9 @@
 // starts) and by injectP (straight into memory, as the harness and the page do). Both must
 // leave the machine the same when the program starts at 16514, and the program prints and runs.
 import { booted, type, runFrames, savePng, check, done, cellBits, glyph, same, SYS } from './util.mjs';
-import { makeP, helloCode, CODE_AT, COUNT_AT } from './pfile.mjs';
+import { makeP, helloCode, CODE_AT, COUNT_AT, TEST_SCREEN } from './pfile.mjs';
 
-const p = makeP(helloCode());
+const p = makeP(helloCode(), TEST_SCREEN);
 
 // the machine as the program's first instruction finds it
 function stateAtStart(m) {
@@ -56,6 +56,11 @@ if (A && B) {
   check('memory from $4009 to E_LINE the same', same(A.mem, B.mem));
 }
 savePng(b, 'injectp.png');
+{
+  let bad = 0;
+  for (let r = 1; r < 24; r++) for (let c = 0; c < 32; c++) if (!same(cellBits(b, c, r), glyph(TEST_SCREEN(r, c)))) bad++;
+  check('every character of the full screen right, as the ROM draws it', bad === 0, `${bad} cells wrong`);
+}
 
 console.log('FAST');
 {

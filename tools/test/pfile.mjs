@@ -5,7 +5,8 @@
 
 export const CODE_AT = 16514; // $4082: the first byte of the REM
 
-export function makeP(code) {
+// screen(row, col): a character code for each cell of the display file (spaces if not given)
+export function makeP(code, screen = null) {
   const prog = [];
   // 0 REM <code>
   const rem = [0xea, ...code, 0x76];
@@ -17,7 +18,10 @@ export function makeP(code) {
   prog.push(0x00, 0x01, body.length & 0xff, body.length >> 8, ...body);
   const dfile = 0x407d + prog.length;
   const display = [0x76];
-  for (let r = 0; r < 24; r++) display.push(...new Array(32).fill(0), 0x76);
+  for (let r = 0; r < 24; r++) {
+    for (let c = 0; c < 32; c++) display.push(screen ? screen(r, c) : 0);
+    display.push(0x76);
+  }
   const vars = dfile + display.length;
   const eLine = vars + 1;
 
@@ -91,3 +95,6 @@ export function helloCode() {
     a.label('text'); a.b(...zx('HELLO'));
   });
 }
+
+// every character and its inverse, over the whole screen (row 0 left for HELLO)
+export const TEST_SCREEN = (r, c) => (r === 0 ? 0 : ((r * 32 + c) & 0x3f) | (r & 1 ? 0x80 : 0));
