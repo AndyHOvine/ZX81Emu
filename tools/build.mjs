@@ -1,3 +1,4 @@
+// Builds a folder and an itch.io ZIP in dist/: the page, ZX81Emu, the ROM and a game (.p).
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -5,13 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2);
 let name = null;
-let allRoms = false;
 let gameFile = null;
 const settings = {};
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--name') name = args[++i];
-  else if (a === '--all-roms') allRoms = true;
   else if (/^[a-z]+=/i.test(a)) settings[a.slice(0, a.indexOf('=')).toLowerCase()] = a.slice(a.indexOf('=') + 1);
   else if (gameFile) {
     console.error(`Only one game file can be given (got ${path.basename(gameFile)} and ${a}).`);
@@ -23,7 +22,7 @@ if (gameFile && !fs.existsSync(gameFile)) {
   console.error(`File not found: ${gameFile}`);
   process.exit(1);
 }
-const SETTINGS = ['model', 'title', 'joykeys', 'joystick', 'flashload', 'stereo', 'crt', 'filter', 'palette', 'border', 'autostart', 'load', 'exec', 'minimal', 'touchkeys', 'touchstick', 'touchfire', 'touchslide'];
+const SETTINGS = ['title', 'joykeys', 'joystick', 'chroma', 'zonx', 'stereo', 'crt', 'filter', 'palette', 'border', 'autostart', 'minimal', 'touchkeys', 'touchstick', 'touchfire', 'touchslide'];
 const unknown = Object.keys(settings).filter((k) => !SETTINGS.includes(k));
 if (unknown.length) {
   console.error(`Unknown setting: ${unknown.join(', ')}. Settings are: ${SETTINGS.join(', ')}.`);
@@ -32,7 +31,7 @@ if (unknown.length) {
 const list = (s) => (s.toLowerCase() === 'none' ? [] : s.split(',').map((k) => k.trim()).filter(Boolean));
 const STICK_DIRECTIONS = ['up', 'down', 'left', 'right'];
 const { isZxKey } = await import('../web/js/emu/keys.js');
-const { JOYSTICK_TYPES } = await import('../web/js/emu/spectrum.js');
+const { JOYSTICK_TYPES } = await import('../web/js/emu/zx81.js');
 if (settings.joystick && !JOYSTICK_TYPES.includes(settings.joystick.toLowerCase())) {
   console.error(`Unknown joystick: ${settings.joystick}. Use ${JOYSTICK_TYPES.join(', ')}.`);
   process.exit(1);
@@ -44,7 +43,7 @@ if (settings.stereo && !['abc', 'acb', 'mono'].includes(settings.stereo.toLowerC
 if (settings.touchkeys) {
   const bad = list(settings.touchkeys).map((k) => k.toUpperCase()).filter((k) => !isZxKey(k));
   if (bad.length) {
-    console.error(`Unknown touch key: ${bad.join(', ')}. Use Spectrum key names such as ENTER, SPACE, Y, N, 1, CAPS, SYMBOL, UP, BREAK.`);
+    console.error(`Unknown touch key: ${bad.join(', ')}. Use ZX81 key names such as NEWLINE, SPACE, Y, N, 1, SHIFT, DOT, UP, RUBOUT.`);
     process.exit(1);
   }
 }
@@ -59,12 +58,12 @@ if (settings.touchfire) {
   const bad = list(settings.touchfire).map((b) => (b.indexOf(':', 1) < 0 ? b : b.slice(0, b.indexOf(':', 1))))
     .filter((n) => !['fire', 'fire2', ...STICK_DIRECTIONS].includes(n.toLowerCase()) && !isZxKey(n.toUpperCase()));
   if (bad.length) {
-    console.error(`Unknown touch fire button: ${bad.join(', ')}. Use fire, fire2, up, down, left, right or a Spectrum key name, optionally with :label (up:JUMP).`);
+    console.error(`Unknown touch fire button: ${bad.join(', ')}. Use fire, fire2, up, down, left, right or a ZX81 key name, optionally with :label (up:JUMP).`);
     process.exit(1);
   }
 }
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-if (!name) name = gameFile ? slug(path.basename(gameFile, path.extname(gameFile))) || 'game' : 'zxemu';
+if (!name) name = gameFile ? slug(path.basename(gameFile, path.extname(gameFile))) || 'game' : 'zx81emu';
 
 const bundledName = gameFile ? (slug(name) || 'game') + path.extname(gameFile).toLowerCase() : null;
 
@@ -73,10 +72,10 @@ function gameConfig() {
   const game = {};
   if (bundledName) {
     const url = 'games/' + bundledName;
-    game.media = settings.load ? { bin: { url, load: settings.load, exec: settings.exec || settings.load } } : { file: url };
+    game.media = { file: url };
   }
-  if (settings.model) game.model = settings.model;
-  if (settings.flashload !== undefined) game.flashLoad = flag(settings.flashload);
+  if (settings.chroma !== undefined) game.chroma = flag(settings.chroma);
+  if (settings.zonx !== undefined) game.zonx = flag(settings.zonx);
   if (settings.stereo) game.audio = { stereo: settings.stereo.toLowerCase() };
   if (settings.title || settings.minimal !== undefined || settings.touchkeys !== undefined ||
       settings.touchstick !== undefined || settings.touchfire !== undefined || settings.touchslide !== undefined) {
@@ -144,7 +143,7 @@ if (gameFile) {
 } else {
   const base = (await import(pathToFileURL(path.join(src, 'config.js')).href)).default;
   const m = base.media || {};
-  const used = [m.disk, m.diskB, m.tape, m.snapshot, m.cart, m.bin, m.file].filter(Boolean)
+  const used = [m.p, m.file].filter(Boolean)
     .map((c) => path.basename(typeof c === 'string' ? c : c.url || ''));
   const unused = fs.readdirSync(path.join(src, 'games')).filter((f) => !f.startsWith('.') && !used.includes(f));
   if (unused.length) {
@@ -153,49 +152,29 @@ if (gameFile) {
   }
 }
 
-const { MODELS, ROM_FILES, resolveModel, romsFor, autoModel } = await import('../web/js/emu/spectrum.js');
 const { expand } = await import('../web/js/emu/media.js');
 const base = (await import(pathToFileURL(path.join(src, 'config.js')).href)).default;
 const game = gameConfig();
 const config = { ...base, ...game };
 
-const found = { cartridge: false, disk: false, snapshot: null };
+// the game must be a ZX81 program
 for (const entry of Object.values(config.media || {})) {
   const url = typeof entry === 'string' ? entry : entry && entry.url;
   if (!url) continue;
   const file = path.join(outDir, url);
   if (!fs.existsSync(file)) {
-    console.warn(`Warning: ${url} is not in the package, so its ROMs can't be worked out.`);
+    console.warn(`Warning: ${url} is not in the package.`);
     continue;
   }
-  for (const it of await expand(path.basename(file), new Uint8Array(fs.readFileSync(file)))) {
-    if (it.type === 'cart') found.cartridge = true;
-    if (it.type === 'tape') found.tape = true;
-    if (it.type === 'disk') found.disk = true;
-    if (it.type === 'snapshot') found.snapshot = it.data;
-    if (it.type === 'nex') found.nex = it.data;
+  if (!(await expand(path.basename(file), new Uint8Array(fs.readFileSync(file)))).length) {
+    console.error(`${url} is not a ZX81 program (.p).`);
+    process.exit(1);
   }
 }
-let model;
-try {
-  model = config.model && config.model !== 'auto' ? resolveModel(config.model) : found.nex ? (found.nex[8] === 1 ? 'next2m' : 'next') : autoModel(found);
-} catch (e) {
-  console.error(e.message);
+if (!fs.existsSync(path.join(outDir, 'roms', 'zx81.rom'))) {
+  console.error('Missing from web/roms/: zx81.rom');
   process.exit(1);
 }
-if (found.cartridge && MODELS[model].paging !== '48') model = '48k';
-if (found.disk && !MODELS[model].fdc) model = 'plus3';
-const roms = new Set(found.cartridge ? [] : romsFor(model));
-if (allRoms) for (const k of Object.keys(ROM_FILES)) roms.add(k);
-for (const [key, file] of Object.entries(ROM_FILES)) {
-  if (!roms.has(key)) fs.rmSync(path.join(outDir, 'roms', file), { force: true });
-}
-const missingRoms = [...roms].filter((k) => !fs.existsSync(path.join(outDir, 'roms', ROM_FILES[k])));
-if (missingRoms.length) {
-  console.error(`Missing from web/roms/: ${missingRoms.map((k) => ROM_FILES[k]).join(', ')}`);
-  process.exit(1);
-}
-game.romsIncluded = [...roms];
 
 {
   fs.renameSync(path.join(outDir, 'config.js'), path.join(outDir, 'config.base.js'));
@@ -279,5 +258,4 @@ fs.writeFileSync(zipFile, Buffer.concat([...locals, centralBuf, end]));
 
 const kb = (fs.statSync(zipFile).size / 1024).toFixed(0);
 console.log(`Built ${path.relative(projectRoot, outDir)}/ (${files.length} files)`);
-console.log(`ROMs for the ${MODELS[model].name}: ${[...roms].map((k) => ROM_FILES[k]).join(', ') || 'none (the cartridge is the whole program)'}`);
 console.log(`itch.io package: ${path.relative(projectRoot, zipFile)} (${kb} KB)`);

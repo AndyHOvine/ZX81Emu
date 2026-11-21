@@ -1,27 +1,22 @@
-// The PC's keyboard, gamepads and touch joystick for ZXEmu (from AmsEmu's, by HEWCO).
+// The PC's keyboard, gamepads and touch joystick for ZX81Emu (from ZXEmu's, by HEWCO).
 // GPL v2 or later, see LICENSE.
 //
-// Shift is CAPS SHIFT and Ctrl or Alt is SYMBOL SHIFT. Typed symbols ("symbolic" mapping)
-// press SYMBOL SHIFT and their key, with CAPS SHIFT let go while they are held, so " is
-// Symbol Shift + P whatever the PC needs to type it. Backspace is DELETE, the cursor keys
-// are CAPS SHIFT + 5-8, Esc is BREAK, Tab is EXTEND MODE, Caps Lock is CAPS LOCK.
+// Shift is the ZX81's SHIFT. Typed symbols ("symbolic" mapping) press SHIFT and their key,
+// so " is SHIFT + P whatever the PC needs to type it, and . is the . key. Enter is NEWLINE,
+// Backspace is RUBOUT (SHIFT + 0), the cursor keys are SHIFT + 5-8 (when they aren't the
+// joystick), Esc is BREAK (SPACE), Tab is FUNCTION, Home is EDIT, End is GRAPHICS.
 
 import { CHAR_TO_KEYS } from '../emu/keys.js';
-import { JOY } from '../emu/spectrum.js';
-import { PAD } from '../emu/next.js';
-
-// a standard gamepad's buttons as the Next's Mega Drive pad
-const NEXT_PAD = [[2, PAD.A], [0, JOY.FIRE], [1, JOY.FIRE2], [3, PAD.Y], [4, PAD.X], [5, PAD.Z], [9, PAD.START], [8, PAD.MODE]];
+import { JOY } from '../emu/zx81.js';
 
 const SPECIAL = {
-  Enter: ['ENTER'], NumpadEnter: ['ENTER'],
-  Backspace: ['CAPS', '0'], Delete: ['CAPS', '0'],
-  Escape: ['CAPS', 'SPACE'],
-  Tab: ['CAPS', 'SYMBOL'],
-  CapsLock: ['CAPS', '2'],
-  Home: ['CAPS', '1'], End: ['CAPS', '9'],
-  Space: ['SPACE'],
-  ArrowLeft: ['CAPS', '5'], ArrowDown: ['CAPS', '6'], ArrowUp: ['CAPS', '7'], ArrowRight: ['CAPS', '8'],
+  Enter: ['NEWLINE'], NumpadEnter: ['NEWLINE'],
+  Backspace: ['SHIFT', '0'], Delete: ['SHIFT', '0'],
+  Escape: ['SPACE'],
+  Tab: ['SHIFT', 'NEWLINE'],
+  Home: ['SHIFT', '1'], End: ['SHIFT', '9'],
+  Space: ['SPACE'], NumpadDecimal: ['.'],
+  ArrowLeft: ['SHIFT', '5'], ArrowDown: ['SHIFT', '6'], ArrowUp: ['SHIFT', '7'], ArrowRight: ['SHIFT', '8'],
   Numpad0: ['0'], Numpad1: ['1'], Numpad2: ['2'], Numpad3: ['3'], Numpad4: ['4'],
   Numpad5: ['5'], Numpad6: ['6'], Numpad7: ['7'], Numpad8: ['8'], Numpad9: ['9'],
 };
@@ -32,7 +27,7 @@ export const DEFAULT_JOY_KEYS = {
   left: ['ArrowLeft', 'Numpad4'],
   right: ['ArrowRight', 'Numpad6'],
   fire: ['ControlLeft', 'ControlRight', 'Numpad0'],
-  fire2: ['AltRight', 'NumpadDecimal'],
+  fire2: ['AltRight'],
   upleft: ['Numpad7'], upright: ['Numpad9'], downleft: ['Numpad1'], downright: ['Numpad3'],
 };
 
@@ -200,12 +195,13 @@ export class Input {
     this.pushJoy();
   }
 
-  // a PC key as Spectrum keys: { keys, caps } (caps false: CAPS SHIFT let go while it is
-  // held), or { phys } for the shift keys themselves
+  // a PC key as ZX81 keys: { keys, caps } (caps false: SHIFT let go while it is held), or
+  // { phys } for the shift keys themselves
   resolve(e) {
     const code = e.code;
     if (code === 'ShiftLeft' || code === 'ShiftRight') return { keys: [], phys: 'caps' };
-    if (code === 'ControlLeft' || code === 'ControlRight' || code === 'AltLeft' || code === 'AltRight') return { keys: [], phys: 'sym' };
+    if (code === 'ControlLeft' || code === 'ControlRight' || code === 'AltLeft' || code === 'AltRight') return null;
+    if (code === 'Period' && (!e.shiftKey || this.keyboardMap === 'positional')) return { keys: ['.'], caps: null };
     const sp = SPECIAL[code];
     if (sp) return { keys: sp, caps: null };
     if (/^Key[A-Z]$/.test(code)) return { keys: [code.slice(3)], caps: null };
@@ -213,7 +209,7 @@ export class Input {
     if (this.keyboardMap === 'positional') return null;
     if (e.key && e.key.length === 1) {
       const c = CHAR_TO_KEYS[e.key];
-      if (c) return { keys: c, caps: c.includes('CAPS') ? true : false };
+      if (c) return { keys: c, caps: c.includes('SHIFT') ? true : false };
     }
     return null;
   }
@@ -221,9 +217,7 @@ export class Input {
   updateShift() {
     let caps = this.phys.caps;
     for (const e of this.active) if (e.caps === false) caps = false;
-    const sym = this.phys.sym;
-    if (caps !== this.applied.caps) { this.machine.key('CAPS', caps); this.applied.caps = caps; }
-    if (sym !== this.applied.sym) { this.machine.key('SYMBOL', sym); this.applied.sym = sym; }
+    if (caps !== this.applied.caps) { this.machine.key('SHIFT', caps); this.applied.caps = caps; }
   }
 
   updateJoyKeys() {
@@ -266,12 +260,6 @@ export class Input {
       if (ay > 0.4 || b(13)) bits |= JOY.DOWN;
       for (const [btn, key] of Object.entries(this.gamepadButtons)) {
         if (b(Number(btn))) keysDown.add(key);
-      }
-      if (this.machine && this.machine.info && this.machine.info.next) {
-        // the Next's Mega Drive pad: west A, south B (fire), east C (fire 2), north Y, the
-        // shoulders X and Z, start START, select MODE
-        for (const [i, bit] of NEXT_PAD) if (b(i) && !(String(i) in this.gamepadButtons)) bits |= bit;
-        continue;
       }
       for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) {
         if (b(i) && !(String(i) in this.gamepadButtons)) bits |= i & 1 ? JOY.FIRE2 : JOY.FIRE;

@@ -1,4 +1,4 @@
-const DB_NAME = 'zxemu';
+const DB_NAME = 'zx81emu';
 const STATES = 'states';
 const SLOTS = 'slots';
 

@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const tests = ['boot.mjs', 'load.mjs', 'driver.mjs', 'addons.mjs', 'state.mjs'];
+const tests = ['boot.mjs', 'load.mjs', 'driver.mjs', 'addons.mjs', 'state.mjs', 'package.mjs', 'browser.mjs'];
 let failed = 0;
 for (const t of tests) {
   const file = fileURLToPath(new URL(t, import.meta.url));

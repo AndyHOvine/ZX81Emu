@@ -1,9 +1,9 @@
-// The page's toolbar, panels and touch controls for ZXEmu (from AmsEmu's, by HEWCO).
+// The page's toolbar, panels and touch controls for ZX81Emu (from ZXEmu's, by HEWCO).
 // GPL v2 or later, see LICENSE.
 
 import { PALETTE_NAMES, PALETTE_LABELS } from './palettes.js';
 import { FILTER_RANGES, MASK_SHAPES } from './crtfilter.js';
-import { JOY, MODELS, JOYSTICK_TYPES } from '../emu/spectrum.js';
+import { JOY, JOYSTICK_TYPES } from '../emu/zx81.js';
 import { isZxKey } from '../emu/keys.js';
 import { keyLabel } from './input.js';
 import { SLOT_COUNT } from './savestates.js';
@@ -41,13 +41,13 @@ function el(tag, attrs = {}, html = '') {
   return e;
 }
 
-const JOYSTICK_LABELS = { kempston: 'Kempston', cursor: 'Cursor (Protek, AGF)', sinclair1: 'Sinclair 1 (6-0)', sinclair2: 'Sinclair 2 (1-5)', fuller: 'Fuller', none: 'None (keys only)' };
+const JOYSTICK_LABELS = { kempston: 'Kempston-style interface', cursor: 'Cursor keys (5–8, 0 fire)', none: 'None (keys only)' };
 const STEREO_LABELS = [['abc', 'Stereo ABC'], ['acb', 'Stereo ACB'], ['mono', 'Mono']];
 
 const TOUCH_KEY_LABELS = {
-  ENTER: 'ENTER', RETURN: 'ENTER', SPACE: 'SPACE', CAPS: 'CAPS', CAPSSHIFT: 'CAPS', SYMBOL: 'SYM', SYMSHIFT: 'SYM',
+  NEWLINE: 'NEWLINE', ENTER: 'NEWLINE', RETURN: 'NEWLINE', SPACE: 'SPACE', SHIFT: 'SHIFT', CAPS: 'SHIFT', '.': '.', DOT: '.',
   UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶', CURUP: '▲', CURDOWN: '▼', CURLEFT: '◀', CURRIGHT: '▶',
-  DELETE: 'DEL', DEL: 'DEL', BREAK: 'BREAK', EDIT: 'EDIT',
+  RUBOUT: 'RUBOUT', DELETE: 'RUBOUT', DEL: 'RUBOUT', BREAK: 'BREAK', EDIT: 'EDIT',
 };
 
 export function touchKey(spec, option = 'ui.touchKeys') {
@@ -56,7 +56,7 @@ export function touchKey(spec, option = 'ui.touchKeys') {
   const name = keys.length === 1 ? keys[0] : null;
   const bad = keys.filter((k) => !isZxKey(k));
   if (!keys.length || bad.length) {
-    console.warn(`${option}: unknown Spectrum key ${bad.join(', ') || JSON.stringify(spec)}`);
+    console.warn(`${option}: unknown ZX81 key ${bad.join(', ') || JSON.stringify(spec)}`);
     return null;
   }
   return { keys, label: s.label || TOUCH_KEY_LABELS[name] || name || keys.join('+') };
@@ -101,15 +101,14 @@ export function createUi(app, container) {
   container.innerHTML = '';
 
   const screen = el('div', { class: 'zx-screen' });
-  const canvas = el('canvas', { class: 'zx-canvas', tabindex: '0', 'aria-label': 'Spectrum screen' });
+  const canvas = el('canvas', { class: 'zx-canvas', tabindex: '0', 'aria-label': 'ZX81 screen' });
   screen.append(canvas);
 
   const status = el('div', { class: 'zx-status' });
-  const led = el('span', { class: 'zx-led', title: 'Disk drive' });
-  const tape = el('span', { class: 'zx-tag zx-tape', title: 'Tape' }, 'TAPE');
   const warp = el('span', { class: 'zx-tag zx-warp' }, 'WARP');
+  const fast = el('span', { class: 'zx-tag zx-fast', title: 'FAST mode: no picture while the program runs' }, 'FAST');
   const joyTag = el('span', { class: 'zx-tag zx-joytag', title: 'Keyboard joystick (F9)' }, 'JOY');
-  status.append(joyTag, warp, tape, led);
+  status.append(joyTag, warp, fast);
   screen.append(status);
 
   const toast = el('div', { class: 'zx-toast', role: 'status' });
@@ -119,17 +118,17 @@ export function createUi(app, container) {
     `<div class="zx-start-box"><div class="zx-start-title"></div>
      <button class="zx-start-btn" type="button">${icon('play')}<span>Click to start</span></button>
      <div class="zx-start-hint"></div></div>`);
-  start.querySelector('.zx-start-title').textContent = o.title || 'ZX Spectrum';
+  start.querySelector('.zx-start-title').textContent = o.title || 'ZX81';
   start.hidden = true;
   screen.append(start);
 
-  const drop = el('div', { class: 'zx-drop' }, '<div>Drop a Spectrum file (TAP, TZX, Z80, SNA, DSK, ROM, ZIP)<br><small>Hold Shift to attach it without running</small></div>');
+  const drop = el('div', { class: 'zx-drop' }, '<div>Drop a ZX81 program (P, ZIP)<br><small>Hold Shift to put it in for LOAD "" instead of running it</small></div>');
   drop.hidden = true;
   screen.append(drop);
 
   container.append(screen);
 
-  const fileInput = el('input', { type: 'file', accept: '.tap,.tzx,.csw,.wav,.z80,.sna,.dsk,.rom,.bin,.scr,.nex,.zip', hidden: '' });
+  const fileInput = el('input', { type: 'file', accept: '.p,.81,.zip', hidden: '' });
   const btn = (name, title, onclick) => {
     const b = el('button', { class: 'zx-btn', type: 'button', title, 'aria-label': title, onclick }, icon(name));
     return b;
@@ -146,7 +145,7 @@ export function createUi(app, container) {
   const bMute = btn('sound', 'Sound', () => { app.start(); app.setMuted(!app.audio.muted); });
   let loadAndRun = true;
   const pickFile = (e) => { loadAndRun = !(e && e.shiftKey); fileInput.click(); };
-  const bLoad = btn('load', 'Load file (Shift+click: attach without running)', pickFile);
+  const bLoad = btn('load', 'Load a program (Shift+click: for LOAD "" instead of running it)', pickFile);
   const bUnload = btn('unload', 'Unload (start in BASIC)', () => app.unload());
   const bStates = btn('states', 'Save and load', () => toggleStates());
   const bSettings = btn('settings', 'Settings', () => toggleSettings());
@@ -366,12 +365,14 @@ export function createUi(app, container) {
     const r = app.renderer;
     const m = app.machine;
     panel.append(
-      section('Machine',
-        select('Model', Object.entries(MODELS).filter(([k]) => app.modelAvailable(k)).map(([k, v]) => [k, v.name]), app.model, (v) => app.setModel(v)),
-        select('Joystick interface', JOYSTICK_TYPES.map((t) => [t, JOYSTICK_LABELS[t]]), app.joystickType, (v) => app.setJoystickType(v)),
-        check('Fast tape loading', app.flashLoad, (v) => app.setFlashLoad(v)),
-        check('Auto warp while loading', app.opts.warp.auto, (v) => { app.opts.warp.auto = v; }),
-        select('AY sound (128K)', STEREO_LABELS, app.stereo, (v) => app.setStereo(v)),
+      section('Machine (ZX81, 16K)',
+        check('Chroma 81 (colour)', app.chroma, (v) => app.setChroma(v)),
+        check('ZON X-81 (sound)', app.zonx, (v) => app.setZonX(v)),
+        select('ZON X-81 stereo', STEREO_LABELS, app.stereo, (v) => app.setStereo(v)),
+        select('Joystick', JOYSTICK_TYPES.map((t) => [t, JOYSTICK_LABELS[t]]), app.joystickType, (v) => app.setJoystickType(v)),
+        el('p', { class: 'zx-help' },
+          'The joystick (the cursor keys while the keyboard joystick is on, and gamepads) goes to the Kempston-style ' +
+          'interface, or to the ZX81\'s cursor keys 5, 6, 7 and 8 with 0 for fire. A change to the Chroma 81 or the ZON X-81 starts the machine again.'),
         el('div', { class: 'zx-actions' }),
       ),
       section('Display',
@@ -419,9 +420,9 @@ export function createUi(app, container) {
           app.input.keyboardMap, (v) => app.setKeyboardMap(v)),
         el('p', { class: 'zx-help' },
           'Joystick keys: a primary and a secondary key each. Click one, then press a key (Backspace clears, Esc cancels). ' +
-          'Spectrum keys: Shift = CAPS SHIFT, Ctrl or Alt = SYMBOL SHIFT, Backspace = DELETE, cursor keys = CAPS SHIFT + 5–8, ' +
-          'Esc = BREAK, Tab = EXTEND MODE, Caps Lock = CAPS LOCK, Home = EDIT, End = GRAPH. ' +
-          'Gamepads work automatically. Paste text to type it into BASIC (on a 48K, keywords are single keys).'),
+          'ZX81 keys: Shift = SHIFT, Enter = NEWLINE, Backspace = RUBOUT, cursor keys = SHIFT + 5–8 (with the keyboard joystick off), ' +
+          'Esc = BREAK, Tab = FUNCTION, Home = EDIT, End = GRAPHICS. ' +
+          'Gamepads work automatically. Paste text to type it into BASIC (keywords are single keys: P is PRINT at the K cursor).'),
       ),
       section('Media', el('div', { class: 'zx-actions zx-media' })),
     );
@@ -429,20 +430,7 @@ export function createUi(app, container) {
     const acts = panel.querySelector('.zx-actions');
     acts.append(action('Restart program', () => app.reset()), action('Reset to BASIC', () => app.resetToBasic()));
     const media = panel.querySelector('.zx-media');
-    if (m && m.tape.present) {
-      media.append(
-        action('Tape: Play', () => m.tape.play()),
-        action('Tape: Stop', () => m.tape.stop()),
-        action('Tape: Rewind', () => m.tape.rewind()),
-      );
-    }
-    if (m && m.tape.saved.length) {
-      media.append(action('Download saved tape', () => download(m.tape.savedTap(), 'saved.tap')));
-    }
-    if (m && m.disks[0]) {
-      media.append(action('Download disk image', () => download(app.diskImage(), (app.mediaNames && app.mediaNames.disk) || 'disk.dsk')));
-    }
-    if (m && !app.machine.info.next) media.append(action('Save snapshot (.z80)', () => download(app.snapshot(), 'snapshot.z80')));
+    if (m && app.media.p) media.append(action('Download the program (.p)', () => download(app.media.p, (app.mediaNames && app.mediaNames.p) || 'program.p')));
     if (o.allowFileDrop) media.append(action('Load file…', pickFile));
     media.append(action('Unload (start in BASIC)', () => app.unload()));
   }
@@ -697,10 +685,7 @@ export function createUi(app, container) {
     },
     tick(warping) {
       const m = app.machine;
-      led.classList.toggle('on', !!(m.fdc && m.fdc.led));
-      led.hidden = !(m.fdc && m.disks[0]);
-      tape.hidden = !m.tape.present;
-      tape.classList.toggle('on', m.tape.running);
+      fast.classList.toggle('on', m.framesNoPicture >= 3);
       warp.classList.toggle('on', !!warping);
     },
     attachInput() {

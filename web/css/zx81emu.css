@@ -166,7 +166,7 @@
   right: 0;
   top: -1px;
   height: 2px;
-  background: linear-gradient(90deg, #d70000 0 25%, #d7d700 25% 50%, #00d700 50% 75%, #00d7d7 75% 100%);
+  background: #d0202a; /* the red of the ZX81's badge */
   opacity: 0.85;
 }
 

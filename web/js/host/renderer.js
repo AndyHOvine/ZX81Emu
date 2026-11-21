@@ -1,16 +1,16 @@
 import { CrtFilter, FILTER_DEFAULTS, FS_BEAM, FS_SCREEN } from './crtfilter.js';
 
-// the parts of the frame buffer shown (704 x 288: each Spectrum pixel is two across, with 48
-// pixels of border round the paper): normal has 32 of border at the sides and 24 above and below
+// the parts of the frame buffer shown (704 x 288: each ZX81 pixel is two across, with 48
+// pixels of border round the display): normal has 32 of border at the sides and 24 above and below
 export const CROPS = {
   normal: { x: 32, y: 24, w: 640, h: 240 },
   full: { x: 0, y: 0, w: 704, h: 288 },
   tight: { x: 80, y: 40, w: 544, h: 208 },
 };
 
-// a frame buffer pixel's width against its height: on a PAL TV a Spectrum pixel is 1.05
-// times as wide as tall, and the frame buffer has two to a Spectrum pixel
-export const PIXEL_ASPECT = { tv: 0.527, square: 0.5 };
+// a frame buffer pixel's width against its height: on a PAL TV a ZX81 pixel (6.5 MHz) is 1.13
+// times as wide as tall, and the frame buffer has two to a ZX81 pixel
+export const PIXEL_ASPECT = { tv: 0.566, square: 0.5 };
 
 export const CRT_DEFAULTS = {
   enabled: true,
