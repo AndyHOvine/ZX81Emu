@@ -42,7 +42,7 @@ export const STATE_VERSION = 1;
 export const CLOCK = 3250000; // T-states a second
 export const LINE_T = 207; // T-states a line
 export const LINES = 312; // lines a PAL frame
-export const FRAME_T = LINE_T * LINES; // 64584: the emulator's frame (a fiftieth of a second)
+export const FRAME_T = LINE_T * LINES; // 64584: the emulator's frame, a PAL frame (19.9 ms)
 
 // where the HSYNC comes in the line, in T-states after the interrupt's acknowledge, and the
 // NMI after it (at the HSYNC pulse's end)
@@ -74,8 +74,8 @@ const ROM_SLOW_FAST = 0x0207; // where LOAD goes when the last byte is in
 const ROM_SIGNATURE = [0xcd, 0x4c, 0x03, 0x18, 0xfb]; // NEXT_PROG: CALL IN_BYTE, JR NEXT_PROG
 
 // The ROM waiting for a key (SLOW_DISP, in the editor): the machine is ready the first time it
-// gets there (some 4.6 seconds after switching on, with the 16K's display file to make), or
-// after READY_FRAMES whatever happens
+// gets there (some 135 frames, 2.7 seconds, after switching on: the 16K's display file takes
+// a while to make), or after READY_FRAMES whatever happens
 const ROM_SLOW_DISP = 0x04cf;
 const READY_FRAMES = 500;
 
@@ -410,7 +410,7 @@ export class Zx81 {
     if (!this.ready && (this.romWaiting || this.frames >= READY_FRAMES)) this.becomeReady();
   }
 
-  // a fiftieth of a second (or less, if the debugger ends it: video.frameCompleted)
+  // a PAL frame (or less, if the debugger ends it: video.frameCompleted)
   runFrame() {
     this.serviceTyping();
     const cpu = this.cpu, v = this.video;

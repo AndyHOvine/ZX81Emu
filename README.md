@@ -260,7 +260,7 @@ host page can put its own in its place, as Hewco BASIC's panel does.
 import { Zx81 } from './web/js/emu/zx81.js';
 const m = new Zx81({ rom, chroma: true, zonx: true, joystick: 'kempston' });
 m.onReady(() => m.injectP(pBytes)); // once the ROM waits at the K cursor
-m.runFrame();             // a fiftieth of a second: 64584 T-states (312 lines of 207)
+m.runFrame();             // a PAL frame: 64584 T-states (312 lines of 207), 19.9 ms
 m.key('SPACE', true);     // keys by name: A-Z, 0-9, SPACE, NEWLINE, SHIFT, '.', RUBOUT ...
 m.setJoystick(1 | 16);    // up and fire (bits: 1 up, 2 down, 4 left, 8 right, 16 fire)
 m.peek(0x4034);           // memory as the Z80 reads it (FRAMES here)
@@ -328,7 +328,7 @@ ROM turns the NMI generator on (OUT $FE) 132 T-states after ending VSYNC (OUT $F
 the next HSYNC; a driver that does more between the two must count it.
 
 The ROM's frame (VSYNC to VSYNC) is 310 lines, 64159 T-states: its FRAMES count goes 50.66
-times a second. ZX81Emu's frame (`runFrame()`) is a fiftieth of a second, and the picture
+times a second. ZX81Emu's frame (`runFrame()`) is a PAL frame (312 lines, 19.9 ms), and the picture
 shown is the last one the ULA finished. With no VSYNC for three frames (FAST mode, or a
 program that stopped the display) the screen is blank.
 

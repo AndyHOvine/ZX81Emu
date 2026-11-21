@@ -25,12 +25,12 @@ check('the picture is steady', same(Array.from(before), Array.from(m.video.fb)))
 console.log('frames');
 {
   const f0 = m.peek16(SYS.FRAMES) & 0x7fff, v0 = m.vsyncs;
-  runFrames(m, 500); // 10 seconds
+  runFrames(m, 500); // 500 PAL frames
   const f1 = m.peek16(SYS.FRAMES) & 0x7fff;
   const counted = (f0 - f1 + 0x8000) % 0x8000;
   // (the ROM's frame is 310 lines, not quite 312: 50.66 pictures a second)
-  console.log(`  (FRAMES counted ${counted} in 10 seconds)`);
-  check('FRAMES counts 50 a second (500 in 10 seconds, to 1%)', Math.abs(counted - 500) <= 8, `${counted}`);
+  console.log(`  (FRAMES counted ${counted} in 500 frames, 9.94 seconds)`);
+  check('FRAMES counts 50 a second (500 in 500 frames, to 1%)', Math.abs(counted - 500) <= 8, `${counted}`);
   check('a picture for each count', m.vsyncs - v0 === counted, `${m.vsyncs - v0}`);
 }
 
