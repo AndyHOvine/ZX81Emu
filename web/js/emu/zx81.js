@@ -29,6 +29,13 @@
 //   screen, and sends the NMI
 //
 // FAST mode is the NMI generator off: no NMIs, no VSYNC, and the screen blank.
+//
+// The tape: the ZX81's tape output is VSYNC, so the pulses SAVE makes (an OUT ends VSYNC, an
+// IN starts it again) are recorded as files (tapeSaved), and a tape played (playTape) is bit 7
+// of a read of the ULA's port, as the ROM's LOAD reads it. Both are in the ROM's own format:
+// a byte is 8 bits, the high one first; a bit 4 pulses (0) or 9 (1), each 932 T-states (about
+// 500 of signal), then about 4,800 without; a file its name (the last character with bit 7
+// set) and its bytes, with no end marker. A .p put in with insertP goes in at once instead.
 
 import { Z80 } from './z80.js';
 import { Video, FB_WIDTH, FB_HEIGHT, BORDER, chromaColours } from './video.js';
@@ -72,6 +79,16 @@ export const SYS = {
 const ROM_NEXT_PROG = 0x0347; // LOAD, waiting for the tape's first byte
 const ROM_SLOW_FAST = 0x0207; // where LOAD goes when the last byte is in
 const ROM_SIGNATURE = [0xcd, 0x4c, 0x03, 0x18, 0xfb]; // NEXT_PROG: CALL IN_BYTE, JR NEXT_PROG
+
+// the tape's timing, in T-states, as the ROM's SAVE makes it (OUT_BYTE, $031E): a pulse's
+// signal and the whole pulse, the quiet after a bit's last pulse; the gap that ends a bit when
+// recording (a bit's pulses come every 932), and the quiet that ends a file (or anything not
+// 4 or 9 pulses, such as a picture's VSYNC)
+const TAPE_HIGH = 500;
+const TAPE_PULSE = 932;
+const TAPE_BIT_QUIET = 4820;
+const TAPE_BIT_GAP = 2500;
+const TAPE_FILE_GAP = 30000;
 
 // The ROM waiting for a key (SLOW_DISP, in the editor): the machine is ready the first time it
 // gets there (some 135 frames, 2.7 seconds, after switching on: the 16K's display file takes
@@ -181,6 +198,8 @@ export class Zx81 {
     this.typedMatrix = new Uint8Array(8);
     this.joy = 0;
     this.tapeP = null; // a .p for the ROM's LOAD
+    this.tapeIn = null; // a tape playing: its pulses' starts and ends, in T-states from switch-on
+    this.tapeOut = { files: [], bytes: [], bits: 0, byte: 0, pulses: 0, last: 0 };
     this.hardReset();
   }
 
@@ -216,6 +235,7 @@ export class Zx81 {
       let bits = 0;
       for (let r = 0; r < 8; r++) if (!(hi & (1 << r))) bits |= this.matrix[r] | this.typedMatrix[r] | this.joyKeyRow(r);
       v = (~bits & 0x1f) | 0x60;
+      if (this.tapeIn && this.tapeLevel(this.tBase + this.cpu.t)) v |= 0x80;
     }
     if (this.joyType === 'kempston' && !(port & 0x20)) {
       const b = this.joy;
@@ -227,7 +247,10 @@ export class Zx81 {
 
   ioWrite(port, v) {
     const t = this.cpu.t;
-    if (this.vsync) this.endVsync(t);
+    if (this.vsync) {
+      this.endVsync(t);
+      this.tapePulse(this.tBase + t);
+    }
     if (!(port & 1)) this.nmiGen = 1;
     if (!(port & 2)) this.nmiGen = 0;
     // the ZON X-81: A0-A4 high and A5 low; A7 high chooses the register ($DF), low writes it ($1F)
@@ -316,6 +339,88 @@ export class Zx81 {
       paper = c >> 4;
     }
     this.video.pixels(2 * (t - this.lineOrigin) - FIRST_X, this.beamLine - FIRST_LINE, bits, ink, paper);
+  }
+
+  // ---------------------------------------------------------------- the tape
+  // A tape played from now: files, each an array of bytes (its name, the last character with
+  // bit 7 set, then its bytes, as SAVE writes them), after `lead` T-states of quiet (half a
+  // second unless given) and with a second of quiet between them. null stops it.
+  playTape(files, { lead = CLOCK / 2, gap = CLOCK } = {}) {
+    if (!files) { this.tapeIn = null; return; }
+    const edges = [];
+    let t = this.tBase + this.cpu.t + lead;
+    for (const file of files) {
+      for (const byte of file) {
+        for (let bit = 7; bit >= 0; bit--) {
+          const n = (byte >> bit) & 1 ? 9 : 4;
+          for (let k = 0; k < n; k++) {
+            edges.push(t, t + TAPE_HIGH);
+            t += TAPE_PULSE;
+          }
+          t += TAPE_BIT_QUIET - (TAPE_PULSE - TAPE_HIGH);
+        }
+      }
+      t += gap;
+    }
+    this.tapeIn = { edges, i: 0, end: t };
+  }
+
+  // true while the tape has finished playing (or none is in)
+  get tapeEnded() { return !this.tapeIn || this.tBase + this.cpu.t >= this.tapeIn.end; }
+
+  // the tape's signal at T-state t (from switch-on): on during a pulse
+  tapeLevel(t) {
+    const p = this.tapeIn, e = p.edges;
+    while (p.i < e.length && e[p.i + 1] <= t) p.i += 2;
+    return p.i < e.length && e[p.i] <= t;
+  }
+
+  // a pulse to the tape at T-state t: an OUT ending VSYNC
+  tapePulse(t) {
+    const o = this.tapeOut;
+    const gap = t - o.last;
+    o.last = t;
+    if (gap > TAPE_BIT_GAP) {
+      this.tapeBit();
+      if (gap > TAPE_FILE_GAP) this.tapeFileEnd();
+    }
+    o.pulses++;
+  }
+
+  // a bit's pulses counted: 4 a 0, 9 a 1; anything else ends the file
+  tapeBit() {
+    const o = this.tapeOut, n = o.pulses;
+    o.pulses = 0;
+    if (!n) return;
+    const bit = n >= 3 && n <= 5 ? 0 : n >= 8 && n <= 10 ? 1 : -1;
+    if (bit < 0) { this.tapeFileEnd(); return; }
+    o.byte = ((o.byte << 1) | bit) & 0xff;
+    if (++o.bits === 8) {
+      o.bytes.push(o.byte);
+      o.bits = 0;
+      o.byte = 0;
+    }
+  }
+
+  tapeFileEnd() {
+    const o = this.tapeOut;
+    if (o.bytes.length) o.files.push(Uint8Array.from(o.bytes));
+    o.bytes = [];
+    o.bits = 0;
+    o.byte = 0;
+  }
+
+  // The files saved to the tape so far, each a Uint8Array (its name, then its bytes); one
+  // still being saved is left out. clear: forget them after.
+  tapeSaved(clear = false) {
+    const o = this.tapeOut;
+    if (this.tBase + this.cpu.t - o.last > TAPE_FILE_GAP) {
+      this.tapeBit();
+      this.tapeFileEnd();
+    }
+    const files = o.files.slice();
+    if (clear) o.files = [];
+    return files;
   }
 
   // ---------------------------------------------------------------- traps

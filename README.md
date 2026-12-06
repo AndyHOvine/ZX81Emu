@@ -281,6 +281,15 @@ m.video.fb;               // the picture: 704 x 288 RGBA words, each ZX81 pixel 
   leaves the machine exactly as the ROM's own `LOAD ""` does.
 - `insertP(bytes, keep)`: a program for the ROM's `LOAD ""` (with any name), which takes
   it at once (a trap at `NEXT_PROG`, $0347); `keep` leaves it in for the next `LOAD` too.
+- `playTape(files, { lead, gap })`: a tape played from now, bit by bit in the ROM's own
+  format (each pulse on bit 7 of a read of port $FE): `files` are arrays of bytes, each a
+  file's name (its last character with bit 7 set) and then its bytes, as `SAVE` writes them;
+  `lead` T-states of quiet first (half a second), `gap` between files (a second). The ROM's
+  own `LOAD` reads it (with no `insertP`), and so does a program's own loader.
+  `tapeEnded` is true once it has played; `playTape(null)` stops it.
+- `tapeSaved(clear)`: the files saved so far, each a `Uint8Array` of its name and bytes, made
+  from the pulses the tape output had (an OUT ending VSYNC, in groups of 4 or 9 a bit):
+  the ROM's own `SAVE` or a program's own saver. `clear` forgets them after.
 - `runFrame()`, `runCycles(n)`, `cycles`, `clock` (3250000), `cyclesPerFrame` (64584).
 - `key(name, down)`, `releaseAllKeys()`, `typeText(text)`, `typeKeys(...names)`,
   `typeWait(frames)`, `typing`; `setJoystick(bits)`, `setJoystickType(type)`,
@@ -359,6 +368,9 @@ and the Chroma's $7FEF don't reach it. The AY's clock is half the Z80's (1.625 M
   display file and counts, and `RAND USR 16514`) by the ROM's own `LOAD ""` and by
   `injectP`, which must leave the machine the same; every character and its inverse on the
   screen; FAST mode's blank screen
+- `tape.mjs`: the ROM's own `SAVE` recorded (`tapeSaved`: the name, then memory from $4009
+  to E_LINE), and played back (`playTape`, another file first) for the ROM's own `LOAD`,
+  which passes the other file by and loads the program
 - `driver.mjs`: the same program with a display driver of its own (the ROM's display
   routines copied into its REM, IX pointed at the copy): the whole screen right, steady,
   the keyboard read
